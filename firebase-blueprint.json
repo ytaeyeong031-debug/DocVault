@@ -1,0 +1,352 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile and account link code metadata isolated per authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 120
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "linkCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "photoURL", "linkCode", "createdAt", "updatedAt"]
+    },
+    "EmailDirectoryEntry": {
+      "title": "EmailDirectoryEntry",
+      "description": "SHA-256 email-hash lookup document allowing exact email resolution without exposing user PII in list queries.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "linkCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "linkCode", "createdAt"]
+    },
+    "LinkCodeEntry": {
+      "title": "LinkCodeEntry",
+      "description": "Publicly resolvable invite code entry (no email PII) for connecting two accounts.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "linkCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerUid", "ownerName", "linkCode", "createdAt"]
+    },
+    "UserCategory": {
+      "title": "UserCategory",
+      "description": "Per-account custom category owned exclusively by a single user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "color": {
+          "type": "string",
+          "enum": ["indigo", "blue", "emerald", "amber", "rose", "purple"]
+        },
+        "icon": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerUid", "name", "color", "icon", "createdAt"]
+    },
+    "AccountLink": {
+      "title": "AccountLink",
+      "description": "Bidirectional link relationship between two accounts enabling file sharing once accepted.",
+      "type": "object",
+      "properties": {
+        "uid1": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid2": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "participants": {
+          "type": "array"
+        },
+        "requesterUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "requesterEmail": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "recipientUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "recipientEmail": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid1",
+        "uid2",
+        "participants",
+        "requesterUid",
+        "requesterName",
+        "requesterEmail",
+        "recipientUid",
+        "recipientName",
+        "recipientEmail",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VaultFile": {
+      "title": "VaultFile",
+      "description": "Metadata for an uploaded file stored in a user's vault with optional sharing to linked accounts.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "ownerEmail": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "originalName": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "extension": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "categories": {
+          "type": "array"
+        },
+        "size": {
+          "type": "number"
+        },
+        "mimeType": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "chunkCount": {
+          "type": "number"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "timestamp": {
+          "type": "number"
+        },
+        "shareScope": {
+          "type": "string",
+          "enum": ["private", "linked", "selected"]
+        },
+        "sharedWithUids": {
+          "type": "array"
+        },
+        "isSample": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "ownerName",
+        "ownerEmail",
+        "name",
+        "originalName",
+        "extension",
+        "categories",
+        "size",
+        "mimeType",
+        "chunkCount",
+        "date",
+        "timestamp",
+        "shareScope",
+        "sharedWithUids",
+        "isSample",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VaultFileChunk": {
+      "title": "VaultFileChunk",
+      "description": "Base64 binary chunk subcollection document for a VaultFile.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "index": {
+          "type": "number"
+        },
+        "data": {
+          "type": "string",
+          "maxLength": 700000
+        }
+      },
+      "required": ["ownerUid", "index", "data"]
+    }
+  },
+  "firestore": {
+    "/userProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile (PII isolated to owner only)."
+    },
+    "/emailDirectory/{emailHash}": {
+      "schema": { "$ref": "#/entities/EmailDirectoryEntry" },
+      "description": "SHA-256 email hash lookup for account linking (get only, list forbidden)."
+    },
+    "/linkCodes/{code}": {
+      "schema": { "$ref": "#/entities/LinkCodeEntry" },
+      "description": "Invite link code directory for connecting accounts without exposing email PII."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/UserCategory" },
+      "description": "Custom categories isolated per user."
+    },
+    "/accountLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/AccountLink" },
+      "description": "Account-to-account link requests and accepted connections."
+    },
+    "/vaultFiles/{fileId}": {
+      "schema": { "$ref": "#/entities/VaultFile" },
+      "description": "User vault files with owner isolation and linked-account sharing."
+    },
+    "/vaultFiles/{fileId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/VaultFileChunk" },
+      "description": "Chunked file binary data governed by parent VaultFile ownership and accepted link status."
+    }
+  }
+}

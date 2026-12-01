@@ -1,0 +1,6 @@
+{
+  "name": "스마트 파일 보관소",
+  "description": "한글, 엑셀, PPT, PDF 등 개인 문서를 확장자별로 자동 분류 및 관리하는 스마트 SaaS 대시보드",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

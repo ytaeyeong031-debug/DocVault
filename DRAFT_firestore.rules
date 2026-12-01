@@ -1,0 +1,329 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 16 && code.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function linkDocId(u1, u2) {
+      return u1 < u2 ? (u1 + '_' + u2) : (u2 + '_' + u1);
+    }
+
+    function isAcceptedLinkBetween(u1, u2) {
+      return u1 is string && u2 is string && u1 != u2 &&
+        exists(/databases/$(database)/documents/accountLinks/$(linkDocId(u1, u2))) &&
+        get(/databases/$(database)/documents/accountLinks/$(linkDocId(u1, u2))).data.status == 'accepted';
+    }
+
+    // --- Entity Validation Blueprints (Pillar 2) ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'photoURL', 'linkCode', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'linkCode', 'createdAt', 'updatedAt']) &&
+        data.uid == userId &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.displayName is string && data.displayName.size() <= 80 &&
+        data.photoURL is string && data.photoURL.size() <= 500 &&
+        isValidCode(data.linkCode) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEmailDirectory(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'linkCode', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'linkCode', 'createdAt']) &&
+        data.uid == request.auth.uid &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() <= 80 &&
+        isValidCode(data.linkCode) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidLinkCode(data, code) {
+      return data.keys().hasAll(['ownerUid', 'ownerName', 'linkCode', 'createdAt']) &&
+        data.keys().hasOnly(['ownerUid', 'ownerName', 'linkCode', 'createdAt']) &&
+        data.ownerUid == request.auth.uid &&
+        isValidId(data.ownerUid) &&
+        data.ownerName is string && data.ownerName.size() <= 80 &&
+        data.linkCode == code &&
+        isValidCode(data.linkCode) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserCategory(data, catId, userId) {
+      return data.keys().hasAll(['id', 'ownerUid', 'name', 'color', 'icon', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'ownerUid', 'name', 'color', 'icon', 'createdAt']) &&
+        data.id == catId &&
+        isValidId(data.id) &&
+        data.ownerUid == userId &&
+        isValidId(data.ownerUid) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 30 &&
+        data.color in ['indigo', 'blue', 'emerald', 'amber', 'rose', 'purple'] &&
+        data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 40 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAccountLink(data, linkId) {
+      return data.keys().hasAll([
+          'uid1', 'uid2', 'participants', 'requesterUid', 'requesterName', 'requesterEmail',
+          'recipientUid', 'recipientName', 'recipientEmail', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid1', 'uid2', 'participants', 'requesterUid', 'requesterName', 'requesterEmail',
+          'recipientUid', 'recipientName', 'recipientEmail', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid1) &&
+        isValidId(data.uid2) &&
+        data.uid1 < data.uid2 &&
+        linkId == (data.uid1 + '_' + data.uid2) &&
+        data.participants is list &&
+        data.participants.size() == 2 &&
+        data.participants[0] == data.uid1 &&
+        data.participants[1] == data.uid2 &&
+        isValidId(data.requesterUid) &&
+        isValidId(data.recipientUid) &&
+        data.requesterUid != data.recipientUid &&
+        (data.requesterUid in data.participants) &&
+        (data.recipientUid in data.participants) &&
+        data.requesterName is string && data.requesterName.size() <= 80 &&
+        data.requesterEmail is string && data.requesterEmail.size() <= 120 &&
+        data.recipientName is string && data.recipientName.size() <= 80 &&
+        data.recipientEmail is string && data.recipientEmail.size() <= 120 &&
+        data.status in ['pending', 'accepted'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVaultFile(data, fileId) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'ownerName', 'ownerEmail', 'name', 'originalName',
+          'extension', 'categories', 'size', 'mimeType', 'chunkCount',
+          'date', 'timestamp', 'shareScope', 'sharedWithUids', 'isSample',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'ownerName', 'ownerEmail', 'name', 'originalName',
+          'extension', 'categories', 'size', 'mimeType', 'chunkCount',
+          'date', 'timestamp', 'shareScope', 'sharedWithUids', 'isSample',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == fileId &&
+        isValidId(data.id) &&
+        isValidId(data.ownerUid) &&
+        data.ownerName is string && data.ownerName.size() <= 80 &&
+        data.ownerEmail is string && data.ownerEmail.size() <= 120 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 255 &&
+        data.originalName is string && data.originalName.size() <= 255 &&
+        data.extension is string && data.extension.size() >= 1 && data.extension.size() <= 20 &&
+        data.categories is list &&
+        data.categories.size() >= 1 &&
+        data.categories.size() <= 15 &&
+        data.categories[0] is string &&
+        data.categories[0].size() >= 1 &&
+        data.categories[0].size() <= 64 &&
+        data.size is number && data.size >= 0 && data.size <= 5242880 &&
+        data.mimeType is string && data.mimeType.size() <= 120 &&
+        data.chunkCount is number && data.chunkCount >= 0 && data.chunkCount <= 15 &&
+        data.date is string && data.date.size() <= 32 &&
+        data.timestamp is number &&
+        data.shareScope in ['private', 'linked', 'selected'] &&
+        data.sharedWithUids is list &&
+        data.sharedWithUids.size() <= 20 &&
+        (data.sharedWithUids.size() == 0 || (data.sharedWithUids[0] is string && isValidId(data.sharedWithUids[0]))) &&
+        (data.shareScope != 'private' || data.sharedWithUids.size() == 0) &&
+        data.isSample is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVaultFileChunk(data, chunkId) {
+      return data.keys().hasAll(['ownerUid', 'index', 'data']) &&
+        data.keys().hasOnly(['ownerUid', 'index', 'data']) &&
+        isValidId(chunkId) &&
+        isValidId(data.ownerUid) &&
+        data.index is number && data.index >= 0 && data.index <= 15 &&
+        data.data is string && data.data.size() >= 1 && data.data.size() <= 700000;
+    }
+
+    // --- 1. Private User Profile (PII isolated strictly to owner) ---
+    match /userProfiles/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'linkCode', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // --- 2. Email Hash Directory (exact SHA-256 hash get only; list forbidden) ---
+    match /emailDirectory/{emailHash} {
+      allow get: if isVerified() && isValidId(emailHash);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(emailHash) &&
+        isValidEmailDirectory(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(emailHash) &&
+        isValidEmailDirectory(incoming()) &&
+        existing().uid == request.auth.uid &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'linkCode']);
+      allow delete: if isVerified() && isValidId(emailHash) && existing().uid == request.auth.uid;
+    }
+
+    // --- 3. Invite Link Code Directory (no email PII; exact code get only) ---
+    match /linkCodes/{code} {
+      allow get: if isVerified() && isValidCode(code);
+      allow list: if false;
+      allow create: if isVerified() && isValidCode(code) &&
+        isValidLinkCode(incoming(), code) &&
+        incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidCode(code) &&
+        isValidLinkCode(incoming(), code) &&
+        existing().ownerUid == request.auth.uid &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().linkCode == existing().linkCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['ownerName']);
+      allow delete: if isVerified() && isValidCode(code) && existing().ownerUid == request.auth.uid;
+    }
+
+    // --- 4. Per-Account Custom Categories ---
+    match /users/{userId}/categories/{categoryId} {
+      allow get: if isValidId(userId) && isValidId(categoryId) && isOwner(userId);
+      allow list: if isValidId(userId) && isOwner(userId);
+      allow create: if isValidId(userId) && isValidId(categoryId) && isOwner(userId) &&
+        isValidUserCategory(incoming(), categoryId, userId) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isValidId(categoryId) && isOwner(userId);
+    }
+
+    // --- 5. Account Linking & Connection Management ---
+    match /accountLinks/{linkId} {
+      allow get: if isVerified() && isValidId(linkId) && (request.auth.uid in existing().participants);
+      allow list: if isVerified() && (request.auth.uid in existing().participants);
+      allow create: if isVerified() && isValidId(linkId) &&
+        isValidAccountLink(incoming(), linkId) &&
+        incoming().requesterUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/userProfiles/$(incoming().recipientUid));
+      allow update: if isVerified() && isValidId(linkId) &&
+        isValidAccountLink(incoming(), linkId) &&
+        existing().status == 'pending' &&
+        incoming().status == 'accepted' &&
+        request.auth.uid == existing().recipientUid &&
+        incoming().uid1 == existing().uid1 &&
+        incoming().uid2 == existing().uid2 &&
+        incoming().participants == existing().participants &&
+        incoming().requesterUid == existing().requesterUid &&
+        incoming().recipientUid == existing().recipientUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(linkId) && (request.auth.uid in existing().participants);
+    }
+
+    // --- 6. Vault Files (Account-isolated + Linked-account sharing) ---
+    match /vaultFiles/{fileId} {
+      allow get: if isVerified() && isValidId(fileId) && (
+        existing().ownerUid == request.auth.uid ||
+        (
+          existing().shareScope != 'private' &&
+          request.auth.uid in existing().sharedWithUids &&
+          isAcceptedLinkBetween(existing().ownerUid, request.auth.uid)
+        )
+      );
+
+      allow list: if isVerified() && (
+        existing().ownerUid == request.auth.uid ||
+        request.auth.uid in existing().sharedWithUids
+      );
+
+      allow create: if isVerified() && isValidId(fileId) &&
+        isValidVaultFile(incoming(), fileId) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerified() && isValidId(fileId) &&
+        isValidVaultFile(incoming(), fileId) &&
+        existing().ownerUid == request.auth.uid &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Rename or Update Categories
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'originalName', 'categories', 'updatedAt']) ||
+          // Action: Update Sharing Settings
+          incoming().diff(existing()).affectedKeys().hasOnly(['shareScope', 'sharedWithUids', 'updatedAt']) ||
+          // Action: Update Chunk Metadata
+          incoming().diff(existing()).affectedKeys().hasOnly(['chunkCount', 'size', 'mimeType', 'updatedAt'])
+        );
+
+      allow delete: if isVerified() && isValidId(fileId) && existing().ownerUid == request.auth.uid;
+
+      // --- 7. Chunked Binary Content Subcollection ---
+      match /chunks/{chunkId} {
+        allow get: if isVerified() && isValidId(fileId) && isValidId(chunkId) && (
+          existing().ownerUid == request.auth.uid ||
+          (
+            get(/databases/$(database)/documents/vaultFiles/$(fileId)).data.shareScope != 'private' &&
+            request.auth.uid in get(/databases/$(database)/documents/vaultFiles/$(fileId)).data.sharedWithUids &&
+            isAcceptedLinkBetween(get(/databases/$(database)/documents/vaultFiles/$(fileId)).data.ownerUid, request.auth.uid)
+          )
+        );
+        allow list: if isVerified() && existing().ownerUid == request.auth.uid;
+        allow create: if isVerified() && isValidId(fileId) && isValidId(chunkId) &&
+          isValidVaultFileChunk(incoming(), chunkId) &&
+          incoming().ownerUid == request.auth.uid &&
+          exists(/databases/$(database)/documents/vaultFiles/$(fileId)) &&
+          get(/databases/$(database)/documents/vaultFiles/$(fileId)).data.ownerUid == request.auth.uid;
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(fileId) && isValidId(chunkId) &&
+          existing().ownerUid == request.auth.uid;
+      }
+    }
+  }
+}
